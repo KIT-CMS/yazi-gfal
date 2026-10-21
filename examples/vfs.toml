@@ -1,0 +1,40 @@
+# ~/.config/yazi/vfs.toml — gfal.yazi service configuration
+#
+# Each section is <scheme>.<domain>:
+#   * named entries like [dcache.kit-cms] give you a short, stable URL
+#     (dcache://<name>//path...) whose gfal URL is `base` + the rest of the
+#     path; note the double slash: `dcache://kit-cms//store` — the second
+#     slash makes the path rooted, which Yazi requires for cd targets;
+#   * the ["*"] catch-all handles URLs typed ad hoc, e.g.
+#     `cd davs://cmsdcache-kit-disk.gridka.de%3A2880//pnfs/gridka.de/...`
+#     (percent-encode the port colon and keep the double slash — see the
+#     README for why).
+
+[dcache.kit-cms]
+kind           = "mount"
+run            = "gfal"
+base           = "davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only"
+
+# gfal operation timeout in seconds, used for gfal-ls / gfal-stat (and gfal-cat
+# once previews land). Keep it modest: it bounds every directory listing.
+timeout        = 30
+
+# Timeout for gfal-copy transfers in seconds; 0 = unlimited (a stuck copy can
+# still be cancelled from Yazi's task list).
+copy_timeout   = 0
+
+# Largest file size (bytes) that will be previewed. Bigger files are never
+# downloaded for preview.
+max_preview    = 1048576
+
+# Seconds a gfal-stat result stays trusted before Yazi revalidates it.
+revalidate_ttl = 60
+
+# Catch-all for ad-hoc davs URLs (no `base` — the URL carries its own host).
+[davs."*"]
+kind           = "mount"
+run            = "gfal"
+timeout        = 30
+copy_timeout   = 0
+max_preview    = 1048576
+revalidate_ttl = 60

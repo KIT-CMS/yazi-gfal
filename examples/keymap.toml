@@ -1,0 +1,20 @@
+# ~/.config/yazi/keymap.toml — suggested keymap for gfal.yazi (milestone 1)
+#
+# Only add these entries; put this at the END of your keymap.toml if you already
+# have one. `g d` and `g u` are chosen to not clash with Yazi's default `g*`
+# bindings.
+
+[[manager.prepend_keymap]]
+on   = [ "g", "d" ]
+run  = "cd dcache://kit-cms//"
+desc = "cd to dCache (KIT CMS disk-only store)"
+
+[[manager.prepend_keymap]]
+on   = [ "g", "u" ]
+run  = "cd dcache://kit-cms//store/user"
+desc = "cd to dCache user area"
+
+[[manager.prepend_keymap]]
+on   = [ "g", "D" ]
+run  = "cd dcache://kit-cms//store"
+desc = "cd to dCache store root"
