@@ -1,173 +1,248 @@
 # gfal.yazi
 
-Browse, preview, and copy files on **dCache** — or any other grid storage
-reachable by [GFAL2](https://dmc-docs.web.cern.ch/dmc-docs/gfal2.html) — directly
-inside [Yazi](https://yazi-rs.github.io). No FUSE mount, no xrootd module, no
-shells: gfal.yazi is a Yazi [virtual filesystem service](https://yazi-rs.github.io/docs/configuration/vfs)
-that drives the gfal2 command-line utilities (`gfal-ls`, `gfal-stat`, `gfal-cat`,
-`gfal-copy`) and reuses your existing X.509 / VOMS proxy transparently.
+Browse **dCache**, or any other grid storage that
+[GFAL2](https://dmc-docs.web.cern.ch/dmc-docs/gfal2.html) can reach, directly
+in [Yazi](https://yazi-rs.github.io). It needs no FUSE mount: gfal.yazi is a Yazi
+virtual-filesystem service that drives the gfal2 command-line tools with your
+existing X.509/VOMS proxy.
 
 ```text
-~ » cd dcache://kit-cms//store/user
-dcache://kit-cms//store/user
-├── abal
-├── jet_discrimination
-└── ...
+yazi dcache://cmsdcache-kit-disk.gridka.de/pnfs/gridka.de/cms/disk-only/store/user
+```
+
+URLs follow the gfal command line: the dCache **host** comes first, then the
+real **storage path**.
+
+```text
+gfal-ls davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only/store
+yazi    dcache://cmsdcache-kit-disk.gridka.de/pnfs/gridka.de/cms/disk-only/store
 ```
 
 ## Features
 
-- **Browse** dCache namespaces as native Yazi tabs: `dcache://<name>/...`
-- **Preview** small files natively (default cap: 1 MiB — bigger files are never
-  downloaded)
-- **Copy** to and from dCache with `gfal-copy`, cancellable from the task list
-- **Proxy widget** showing the remaining VOMS proxy lifetime in the status bar
-- Ad-hoc access to any `davs://` host via a catch-all rule
+| What | How |
+| --- | --- |
+| Browse dCache like a local directory | `yazi dcache://<host>/<path>`, `g D`, `g U` |
+| Jump to any path or pasted URL | `g G`: accepts `/pnfs/...`, `davs://host:2880/...`, `dcache://...`, and local folders |
+| Copy paths to the clipboard | `c g` gfal URL · `c p` `/pnfs` path · `c y` Yazi URL |
+| Copy files dCache ⇄ local | `y` to yank, then `p` to paste (uses `gfal-copy` and never overwrites) |
+| Preview small text files | automatic, for files up to 1 MiB (`gfal-cat`) |
+| Proxy lifetime in the status bar | `⏳ 4d22h`: green, then yellow, then red |
+| Reload a directory now | `g r` |
+| Check the setup | `g ?` (`plugin gfal -- doctor`) |
+
+Deleting, moving and renaming on dCache are deliberately **not** supported yet.
 
 ## Requirements
 
-- Yazi **26.9.1** or later (the release that shipped Lua VFS services)
-- [gfal2-utils](https://dmc-docs.web.cern.ch/dmc-docs/gfal2-utils.html) on your
-  `PATH` (`gfal-ls`, `gfal-stat`, `gfal-cat`, `gfal-copy`)
-- A valid X.509/VOMS proxy (e.g. from `voms-proxy-init`) for anything beyond
-  anonymous-access endpoints
+- Yazi **26.9.1** or newer
+- `gfal2-util` on your `PATH`: `gfal-ls`, `gfal-stat`, `gfal-cat`, `gfal-copy`
+- `voms-proxy-info`, for the proxy widget
+- a valid proxy, e.g. from `voms-proxy-init --voms cms`
 
 ## Installation
 
 ```sh
-ya pkg add <you>/gfal-yazi:gfal
+# from a checkout of this repository
+ln -s "$PWD/gfal.yazi" ~/.config/yazi/plugins/gfal.yazi
 ```
 
-Then create the two configuration files below (or copy them from
-`examples/` in this repository):
+Copy the four example files into `~/.config/yazi/`. If you already have some of
+them, merge in the parts shown in the comments.
 
-- `~/.config/yazi/vfs.toml`
-- `~/.config/yazi/keymap.toml` (optional keymap suggestions)
+| File | Purpose |
+| --- | --- |
+| [`examples/vfs.toml`](examples/vfs.toml) | registers `dcache://` (**required**) |
+| [`examples/keymap.toml`](examples/keymap.toml) | key bindings: navigation, copy path, paste |
+| [`examples/yazi.toml`](examples/yazi.toml) | MIME detection and previews for dCache files |
+| [`examples/init.lua`](examples/init.lua) | proxy widget in the status bar |
 
-## Configuration
+Then start Yazi and press `g ?` (bound to `plugin gfal -- doctor`). It checks
+gfal2, the proxy and the configuration files, and tells you exactly what is
+missing.
 
-### `vfs.toml` — services
+## Configuration (`vfs.toml`)
 
 ```toml
-# Named entry: short URLs whose paths are relative to `base`.
-[dcache.kit-cms]
-kind           = "mount"
-run            = "gfal"
-base           = "davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only"
-timeout        = 30          # gfal -t for ls/stat/cat
-copy_timeout   = 0           # gfal-copy timeout; 0 = unlimited (cancel in task list)
-max_preview    = 1048576     # largest size (bytes) ever fetched for preview
-revalidate_ttl = 60          # seconds a gfal-stat result stays trusted
-
-# Catch-all: makes ad-hoc `davs://` URLs work (see the URL trick below).
-[davs."*"]
-kind           = "mount"
-run            = "gfal"
-timeout        = 30
-copy_timeout   = 0
-max_preview    = 1048576
-revalidate_ttl = 60
+[dcache."*"]          # any host:  dcache://<host>/<path>
+kind = "mount"
+run  = "gfal"
+protocol = "davs"     # talks to  davs://<host>:2880/<path>
+port     = 2880
+default_host = "cmsdcache-kit-disk.gridka.de"   # for bare /pnfs/... paths in `g G`
+user         = "cwinter"  # optional: replaces {user} in cd targets; default $USER
+timeout      = 30       # seconds per gfal-ls / gfal-stat / gfal-cat
+copy_timeout = 0        # seconds per gfal-copy, 0 = unlimited
+max_preview  = 1048576  # bytes; larger files are never downloaded for preview
+cache_ttl    = 60       # seconds a listing is reused (see "Load on dCache")
 ```
 
-All knobs are per-service; add more `[dcache.<name>]` entries for other
-endpoints or other protocols later (`xroot://`, `srm://`, ... — anything GFAL2
-speaks) by changing `base`, no plugin code involved.
+Two optional extras are described in `examples/vfs.toml`:
 
-### `keymap.toml` — suggested shortcuts
-
-```toml
-[[manager.prepend_keymap]]
-on   = [ "g", "d" ]
-run  = "cd dcache://kit-cms//"
-desc = "cd to dCache (KIT CMS disk-only store)"
-
-[[manager.prepend_keymap]]
-on   = [ "g", "u" ]
-run  = "cd dcache://kit-cms//store/user"
-desc = "cd to dCache user area"
-```
-
-### `init.lua` — proxy widget
-
-```lua
-require("gfal"):setup { proxy = { show = true, interval = 3600 } }
-```
-
-The widget sits on the right side of the status bar and shows the remaining
-proxy lifetime as `⏳ 6d20h`, green when more than an hour remains, yellow
-below one hour, red below ten minutes or when expired. It is hidden entirely
-when no proxy file exists.
+- a **short alias** with a `base`, e.g. `dcache://kit-cms/store/user`
+- raw **`davs://` URLs**: `[davs."*"]`
 
 ## Usage
 
-### Entering dCache
+### Getting around
 
-Add a named entry to `vfs.toml`, then:
+- `yazi dcache://<host>/<path>` on the command line. A single slash after the
+  host is fine.
+- `g G` asks for a target. Type or paste a `/pnfs/...` path, a gfal URL
+  (`davs://host:2880/...`, `root://...`), a `dcache://` URL, or a local folder
+  (see below).
+- Inside Yazi, prefer `g G` (`plugin gfal -- cd ...`) over the built-in `cd` for
+  dCache URLs. Yazi resolves single-slash URLs relative to the current
+  directory, and it loses track of the parent directories for typed `//` URLs.
+  The plugin command avoids both problems.
+- `g U` goes to `.../store/user/{user}`. `{user}` is the `user` setting in
+  `vfs.toml`, or your local login name (`$USER`) if you don't set it. Set
+  `user` if your grid user name differs from your login.
+- Add your own bookmarks like the `g D` / `g U` examples in `keymap.toml`.
+  `{user}` works in all of them, and in the `g G` prompt.
+- Shell shortcut:
+  `ydc() { yazi "dcache://cmsdcache-kit-disk.gridka.de/${1#/}"; }`, then
+  `ydc /pnfs/gridka.de/cms/disk-only/store/user/$USER`.
 
-```sh
-yazi 'dcache://kit-cms//'             # the `base` directory itself
-yazi 'dcache://kit-cms//store/user'   # any subpath of `base`
-```
+### Switching between dCache and local folders
 
-> **Why the double slash?** Yazi's `cd` requires an *absolute* target, and for
-> mount URLs absoluteness comes from the path, not the authority:
-> `dcache://kit-cms/store` has the relative path `store` and is rejected with
-> *"Target URL must be absolute"*. A second slash (`//store`) marks the path
-> as rooted. The same rule applies to ad-hoc davs URLs below; a single slash
-> works while navigating inside Yazi, but for `cd` targets use two.
+To copy files you need to get from dCache to a local folder and back.
 
-### The `%3A` URL trick (ad-hoc davs URLs)
+| Key | Goes to |
+| --- | --- |
+| `g G` | **anywhere**: type a local folder (`~/plots`, `/ceph/me`) or a dCache path (`/pnfs/...`, `davs://...`) |
+| `g h` / `g d` | your home directory / `~/Downloads` (built into Yazi) |
+| `H` / `L` | back / forward in the directory history, e.g. back to dCache (built into Yazi) |
+| `g U` / `g D` | your dCache user area / KIT CMS disk-only |
 
-To enter an arbitrary davs endpoint without configuring it, type:
+How `g G` decides: `~` and `~/...` are always local. A path under `/pnfs` is
+always dCache. Any other absolute path is local if it exists on this machine,
+and is taken as a dCache path otherwise.
+
+> Yazi's own `g <Space>` (interactive cd) is awkward while you are on dCache:
+> it pre-fills the prompt with the dCache URL, so use `g G` there.
+
+**Tabs** are the most convenient way to work: keep dCache in one tab and the
+local folder in another, and switch between them with `1` / `2` (or `[` /
+`]`). `t t` opens a new tab in the current directory, and `Ctrl-c` closes it.
+What you yank stays yanked when you switch tabs.
+
+**Example: download a file**
 
 ```text
-cd davs://cmsdcache-kit-disk.gridka.de%3A2880//pnfs/gridka.de/...
+g U            go to your dCache user area, move to the file
+               (Space selects several files)
+y              yank
+g d            go to ~/Downloads   (or g G, then type any local folder)
+p              copy here with gfal-copy
+H              back to dCache
 ```
 
-**Why the `%3A`?** Yazi's URL parser consumes an unescaped `:port` after the
-host as an internal marker and rewrites the URL when you navigate, so a raw
-`davs://host:2880/pnfs/...` does not survive. Percent-encoding the colon as
-`%3A` round-trips correctly. The double slash after the port is the same
-rooted-path rule as for `dcache://` URLs above.
+**Example: upload a folder, using two tabs**
 
-### Copying
+```text
+g U            tab 1: your dCache user area; move into the target folder
+t t            open tab 2 (it starts in the same folder)
+g G            in tab 2, type the local folder, e.g. ~/analysis
+y              yank the folder (or files) to upload
+1              switch to tab 1, the dCache folder
+p              copy there with gfal-copy (folders are copied recursively)
+```
 
-Copy as usual with `y` / `p`; transfers to or from dCache run as `gfal-copy`
-jobs with indeterminate progress. **gfal.yazi never overwrites**: if the
-destination exists, the job fails with an error telling you to delete the
-existing file first. (Passing gfal's `-f/--force` is deliberately not
-supported.)
+The notification after `p` tells you how many items were copied. A file that
+already exists at the destination is never overwritten; you get an error for
+it instead.
+
+### Copying paths
+
+`c g`, `c p` and `c y` copy the path of the selected files, or of the hovered
+file when nothing is selected. Several paths are copied one per line.
+
+| Key | Example |
+| --- | --- |
+| `c g` | `davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only/store/user/me/f.root` |
+| `c p` | `/pnfs/gridka.de/cms/disk-only/store/user/me/f.root` |
+| `c y` | `dcache://cmsdcache-kit-disk.gridka.de/pnfs/gridka.de/cms/disk-only/store/user/me/f.root` |
+
+### Copying files
+
+1. Yank files with `y`, from dCache or from local disk.
+2. Go to the destination: a local directory or a dCache directory.
+3. Press `p`.
+
+Copies are done with `gfal-copy`, recursively for directories. A notification
+reports the result. An existing destination is never overwritten: the copy of
+that item fails with a clear message instead. When no dCache path is involved,
+`p` and `P` behave exactly like Yazi's own paste. Cutting with `x` (moving)
+is refused for dCache.
 
 ### Previews
 
-Files up to `max_preview` bytes (default 1 MiB) are fetched with `gfal-cat` and
-previewed with Yazi's native previewers. Larger files are never previewed —
-hovering them costs a cheap `gfal-stat`, nothing more.
+MIME types are guessed **from the file extension only**, so dCache never sees
+a request just because a file appeared in a listing. When you hover a file for
+a moment:
 
-> **Tip:** for network files, the [`mime-ext` plugin](https://github.com/yazi-rs/plugins/tree/main/mime-ext.yazi)
-> decides MIME types from file extensions instead of downloading content —
-> recommended alongside gfal.yazi.
+- **text files up to `max_preview`** are fetched once with `gfal-cat`, cached,
+  and shown
+- **larger or binary files** (`.root`, archives, images, ...) show an info card
+  with size, date and gfal URL; nothing is downloaded
 
-Symlinks are listed as symlinks and are not followed; dotfiles are always
-included in listings.
+## Load on dCache
 
-## Proxy troubleshooting
+Yazi asks a VFS service for metadata very often: every visible file is
+"revalidated" repeatedly, and each request runs in a fresh Lua state. The first
+version answered each request with its own `gfal-stat`, which meant hundreds of
+requests per minute. gfal.yazi now keeps a small cache on disk in
+`~/.cache/gfal-yazi`:
 
-- **Widget missing**: no proxy file found. gfal.yazi checks `$X509_USER_PROXY`
-  first, then `/tmp/x509up_u<uid>`. Create one with `voms-proxy-init`.
-- **`expired` in red**: the proxy is expired — re-run `voms-proxy-init`. The
-  widget re-reads the proxy at startup, before dcache/davs operations when the
-  last check is older than `interval`, and immediately after gfal
-  authentication failures.
-- **Lifetime looks stale** right after re-initializing the proxy: it refreshes
-  with the next operation-triggered check (at most `interval` seconds later).
-- Check the raw value yourself: `voms-proxy-info --timeleft`, or
-  `openssl x509 -noout -enddate -in "$X509_USER_PROXY"`.
+- One `gfal-ls -l` answers the metadata of **every** entry in a directory.
+- Results are reused for `cache_ttl` seconds. After that, the whole directory
+  is refreshed with **one** `gfal-ls`, not one `gfal-stat` per file.
+- Identical requests that run at the same time wait for each other.
+- Errors such as `403` on parent directories are remembered for 15 s, so they
+  are not retried constantly.
+- Previews are downloaded at most once per file version, and only after the
+  cursor has rested on the file for 0.2 s.
 
-## Scope
+Measured while browsing `store/user/<me>` for 1½ minutes, including one cache
+expiry: 12 `gfal-ls`, 3 `gfal-stat` and 1 `gfal-cat`. The first version made
+about 100 `gfal-stat` calls in the same time.
 
-v1: browse, preview, copy, proxy widget.
-v2 (planned): mutations (mkdir, rename, rm, chmod) and editor write-back.
+Run Yazi with `YAZI_LOG=debug` to see every gfal call, with its duration, in
+`~/.local/state/yazi/yazi.log`.
+
+## Proxy widget
+
+`init.lua`:
+
+```lua
+require("gfal"):setup { proxy = { show = true, interval = 600 } }
+```
+
+The widget shows the remaining proxy lifetime from `voms-proxy-info --timeleft`,
+or a red `⏳ no proxy` when there is none. The proxy is
+read at start-up, and again on a directory change once `interval` seconds have
+passed.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| "authentication failed: is your proxy valid?" | Run `voms-proxy-init --voms cms` |
+| "permission denied" on `/pnfs` or `/pnfs/<site>` | Normal: dCache does not allow listing the upper levels |
+| A new file doesn't show up | Press `g r`, or wait `cache_ttl` seconds |
+| "Target URL must be absolute" | Use `g G`, or put the path after the host (`dcache://host/pnfs/...`) |
+| Native `p` on dCache hangs at 0% | Bind `p` to `plugin gfal -- paste` (see `keymap.toml`); Yazi 26.9's built-in copy does not work with Lua VFS services |
+
+## Development
+
+```sh
+tests/run.sh     # parser, URL mapping and cache/call-count tests (luajit or lua)
+```
+
+`tests/helper.lua` stubs the Yazi runtime. `tests/vfs_test.lua` counts the gfal
+calls the plugin makes, so changes that increase the load on dCache make the
+tests fail.
 
 ## License
 
