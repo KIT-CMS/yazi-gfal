@@ -1,40 +1,58 @@
-# ~/.config/yazi/vfs.toml — gfal.yazi service configuration
+# ~/.config/yazi/vfs.toml — gfal.yazi services
 #
-# Each section is <scheme>.<domain>:
-#   * named entries like [dcache.kit-cms] give you a short, stable URL
-#     (dcache://<name>//path...) whose gfal URL is `base` + the rest of the
-#     path; note the double slash: `dcache://kit-cms//store` — the second
-#     slash makes the path rooted, which Yazi requires for cd targets;
-#   * the ["*"] catch-all handles URLs typed ad hoc, e.g.
-#     `cd davs://cmsdcache-kit-disk.gridka.de%3A2880//pnfs/gridka.de/...`
-#     (percent-encode the port colon and keep the double slash — see the
-#     README for why).
+# URLs look like the gfal command line, with the dCache host as the "domain"
+# and the real storage path:
+#
+#   gfal-ls davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only/store/user
+#   yazi    dcache://cmsdcache-kit-disk.gridka.de/pnfs/gridka.de/cms/disk-only/store/user
+#
+# Inside Yazi, jump anywhere with `g G` (plugin gfal -- cd): it also accepts
+# pasted davs:// URLs and bare /pnfs/... paths.
 
+# --- Main entry: any dCache host -------------------------------------------
+[dcache."*"]
+kind = "mount"   # Yazi: this service is a mounted remote filesystem
+run  = "gfal"    # Yazi: handled by the gfal.yazi plugin
+
+# How to reach the host given in the URL: <protocol>://<host>:<port><path>
+protocol = "davs"
+port     = 2880
+
+# Host used when you type a bare path like `/pnfs/...` in `g G`.
+default_host = "cmsdcache-kit-disk.gridka.de"
+
+# Your user name on the storage. Replaces `{user}` in `plugin gfal -- cd`
+# targets, e.g. the `g U` binding: .../store/user/{user}.
+# Leave it out to use your local login name ($USER).
+# user = ""
+
+# gfal timeout (seconds) for listing, stat and preview. Bounds every request.
+timeout = 30
+
+# gfal-copy timeout (seconds); 0 = unlimited.
+copy_timeout = 0
+
+# Files larger than this (bytes) are never downloaded for preview.
+max_preview = 1048576
+
+# Seconds a directory listing / metadata result is reused before dCache is
+# asked again. Higher = less load on dCache, slower to notice changes
+# (`g r` reloads the current directory at any time).
+cache_ttl = 180
+
+# --- Optional: a short alias ------------------------------------------------
+# Paths are relative to `base`:  dcache://kit-cms/store/user
+#
 [dcache.kit-cms]
-kind           = "mount"
-run            = "gfal"
-base           = "davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only"
+kind = "mount"
+run  = "gfal"
+base = "davs://cmsdcache-kit-disk.gridka.de:2880/pnfs/gridka.de/cms/disk-only"
 
-# gfal operation timeout in seconds, used for gfal-ls / gfal-stat (and gfal-cat
-# once previews land). Keep it modest: it bounds every directory listing.
-timeout        = 30
-
-# Timeout for gfal-copy transfers in seconds; 0 = unlimited (a stuck copy can
-# still be cancelled from Yazi's task list).
-copy_timeout   = 0
-
-# Largest file size (bytes) that will be previewed. Bigger files are never
-# downloaded for preview.
-max_preview    = 1048576
-
-# Seconds a gfal-stat result stays trusted before Yazi revalidates it.
-revalidate_ttl = 60
-
-# Catch-all for ad-hoc davs URLs (no `base` — the URL carries its own host).
-[davs."*"]
-kind           = "mount"
-run            = "gfal"
-timeout        = 30
-copy_timeout   = 0
-max_preview    = 1048576
-revalidate_ttl = 60
+# --- Optional: raw davs:// URLs ----------------------------------------------
+# Lets you type davs URLs directly; the port colon must be written as %3A:
+#   davs://cmsdcache-kit-disk.gridka.de%3A2880/pnfs/...
+# (`g G` accepts normal davs URLs and converts them for you.)
+#
+# [davs."*"]
+# kind = "mount"
+# run  = "gfal"

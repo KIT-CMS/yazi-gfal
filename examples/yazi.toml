@@ -1,0 +1,13 @@
+# ~/.config/yazi/yazi.toml — gfal.yazi previews
+#
+# MIME types of dCache files are guessed from their extension (nothing is
+# downloaded for that), and small text files are previewed with gfal-cat.
+# Add the dcache:// lines to your existing [plugin] section if you have one.
+
+[plugin]
+prepend_fetchers = [
+	{ id = "mime", url = "dcache://*", run = "gfal", prio = "high", group = "mime" },
+]
+prepend_previewers = [
+	{ url = "dcache://*", run = "gfal" },
+]

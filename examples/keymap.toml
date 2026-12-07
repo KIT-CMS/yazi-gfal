@@ -1,20 +1,61 @@
-# ~/.config/yazi/keymap.toml — suggested keymap for gfal.yazi (milestone 1)
+# ~/.config/yazi/keymap.toml — suggested gfal.yazi bindings
 #
-# Only add these entries; put this at the END of your keymap.toml if you already
-# have one. `g d` and `g u` are chosen to not clash with Yazi's default `g*`
-# bindings.
+# The section is called `mgr` (Yazi renamed `manager` to `mgr`; bindings under
+# `[[manager.prepend_keymap]]` are silently ignored).
+# None of these keys clash with Yazi's defaults.
 
-[[manager.prepend_keymap]]
-on   = [ "g", "d" ]
-run  = "cd dcache://kit-cms//"
-desc = "cd to dCache (KIT CMS disk-only store)"
-
-[[manager.prepend_keymap]]
-on   = [ "g", "u" ]
-run  = "cd dcache://kit-cms//store/user"
-desc = "cd to dCache user area"
-
-[[manager.prepend_keymap]]
+# --- Navigation -------------------------------------------------------------
+[[mgr.prepend_keymap]]
 on   = [ "g", "D" ]
-run  = "cd dcache://kit-cms//store"
-desc = "cd to dCache store root"
+run  = "plugin gfal -- cd dcache://cmsdcache-kit-disk.gridka.de/pnfs/gridka.de/cms/disk-only"
+desc = "dCache: go to KIT CMS disk-only"
+
+[[mgr.prepend_keymap]]
+on   = [ "g", "U" ]
+# {user} = `user` from vfs.toml, else your local $USER
+run  = "plugin gfal -- cd dcache://cmsdcache-kit-disk.gridka.de/pnfs/gridka.de/cms/disk-only/store/user/{user}"
+desc = "dCache: go to my user area"
+
+[[mgr.prepend_keymap]]
+on   = [ "g", "G" ]
+run  = "plugin gfal -- cd"
+desc = "Go to a dCache path/URL or a local folder (prompt)"
+
+[[mgr.prepend_keymap]]
+on   = [ "g", "r" ]
+run  = "plugin gfal -- refresh"
+desc = "dCache: reload current directory"
+
+[[mgr.prepend_keymap]]
+on   = [ "g", "?" ]
+run  = "plugin gfal -- doctor"
+desc = "dCache: check the gfal.yazi setup"
+
+# --- Copy paths to the clipboard (selection, or hovered file) ---------------
+[[mgr.prepend_keymap]]
+on   = [ "c", "g" ]
+run  = "plugin gfal -- copy-path gfal"
+desc = "Copy gfal URL (davs://host:2880/pnfs/...)"
+
+[[mgr.prepend_keymap]]
+on   = [ "c", "p" ]
+run  = "plugin gfal -- copy-path pnfs"
+desc = "Copy storage path (/pnfs/...)"
+
+[[mgr.prepend_keymap]]
+on   = [ "c", "y" ]
+run  = "plugin gfal -- copy-path yazi"
+desc = "Copy Yazi URL (dcache://host/pnfs/...)"
+
+# --- Copy files between dCache and local disk -------------------------------
+# `y` to yank as usual, then `p` here. For local-only copies these fall back
+# to Yazi's own paste. Never overwrites anything on dCache.
+[[mgr.prepend_keymap]]
+on   = "p"
+run  = "plugin gfal -- paste"
+desc = "Paste (gfal-copy for dCache)"
+
+[[mgr.prepend_keymap]]
+on   = "P"
+run  = "plugin gfal -- paste --force"
+desc = "Paste, overwriting (local files only)"
