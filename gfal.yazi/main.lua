@@ -398,6 +398,8 @@ local function friendly_error(bin, stderr, code)
 	elseif low:find("401") or low:find("certificate") or low:find("proxy")
 		or low:find("credential") or low:find("ssl") or low:find("x509") then
 		hint = "authentication failed: is your proxy valid? Run `voms-proxy-init --voms cms`"
+	elseif low:find("http 50%d") then
+		hint = "dCache server error: the file may be damaged or on an unavailable pool; ask the site admins"
 	elseif low:find("timed out") or low:find("timeout") then
 		hint = "timed out, dCache may be busy; try again or raise `timeout` in vfs.toml"
 	end
@@ -1475,8 +1477,14 @@ local function action_paste(force)
 		end
 		args[#args + 1] = src
 		args[#args + 1] = dst_dir:gsub("/+$", "") .. "/" .. pct_encode(name)
+		local local_dst = not dst_cfg and (ctx.cwd:gsub("/+$", "") .. "/" .. name)
+		local existed = local_dst and fs.cha(Url(local_dst)) ~= nil
 		local _, err = run("gfal-copy", args, cfg.copy_timeout)
 		if err then
+			-- a failed download leaves an empty/partial file that would block a retry
+			if local_dst and not existed and not (cha and cha.is_dir) then
+				os.remove(local_dst)
+			end
 			failed[#failed + 1] = string.format("%s: %s", name, errmsg(err))
 		else
 			ok = ok + 1

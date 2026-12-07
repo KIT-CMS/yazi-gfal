@@ -192,4 +192,7 @@ check("missing local path -> dCache", T.local_target("/store/x", no) == nil)
 check("/pnfs never local", T.local_target("/pnfs/gridka.de", yes) == nil)
 check("URL never local", T.local_target("dcache://h/x", yes) == nil)
 
+check("http 500 hint", T.friendly_error("gfal-copy",
+	"gfal-copy error: 5 (Input/output error) - Result HTTP 500 : Unexpected server error: 500", 5):find("damaged") ~= nil)
+
 H.done("gfal.yazi parse tests")
